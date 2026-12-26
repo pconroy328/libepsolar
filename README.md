@@ -33,3 +33,21 @@ For example, to get the battery voltage:
   Logger_LogInfo( "Disconnecting from charge controller\n" );
   epsolarModbusDisconnect();
     
+
+### v1.6 maintenance changes
+
+Write functions now return 0 on success and -1 on failure. Existing callers
+that ignore the return value can continue to do so; rebuild consumers against
+these headers. Constant status strings and the version string are now const.
+Multi-step writes can partially succeed; they are not transactional. The
+single-controller connection lifecycle still requires caller serialization
+against concurrent reads/writes. Existing measurement getter error sentinels
+are retained. The port name returned by findController is library-owned and
+valid until the next port-name change.
+
+Run the hardware-independent register conversion tests:
+
+```sh
+cc -std=c99 -Wall -Wextra -Werror tests/test_register_codec.c -o /tmp/test_register_codec
+/tmp/test_register_codec
+```

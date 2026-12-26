@@ -23,23 +23,23 @@ typedef struct  epsolarRealTimeData {
     double  pvVoltage;                      //  Solar Panel Data
     double  pvCurrent;
     double  pvPower;
-    char    *pvStatus;
+    const char    *pvStatus;
    
     double  batteryVoltage;                 // Battery Data
     double  batteryCurrent;
     double  batteryStateOfCharge;
-    char    *batteryStatus;
+    const char    *batteryStatus;
     double  batteryMaxVoltage;
     double  batteryMinVoltage;
-    char    *batteryChargingStatus;
+    const char    *batteryChargingStatus;
     double  batteryTemperature;
     
     double  loadVoltage;                    // Load Data
     double  loadCurrent;
     double  loadPower;
-    char    *loadLevel;
+    const char    *loadLevel;
     int     loadIsOn;
-    char    *loadControlMode;
+    const char    *loadControlMode;
     
     double  controllerTemp;             // Controller (aka Device) Data
     int     chargerStatusNormal;
@@ -66,19 +66,19 @@ typedef struct epsolarBatteryData {
 } epsolarBatteryData_t;
 
 
-extern  char        *epsolarGetVersion( void );
+extern  const char        *epsolarGetVersion( void );
 extern  int         epsolarModbusConnect( const char *portName, const int slaveNumber );
 extern  int         epsolarModbusDisconnect( void );
 extern  modbus_t    *epsolarModbusGetContext( void );
 extern  const char  *epsolarGetDefaultPortName (void);
 extern  void        epsolarSetDefaultPortName( const char *newName );
-extern  const int   epsolarGetDefaultBaudRate( void );
+extern  int   epsolarGetDefaultBaudRate( void );
 extern  void        epsolarSetDefaultBaudRate( const int newRate );
-extern  const char  epsolarGetDefaultParity( void );
+extern  char  epsolarGetDefaultParity( void );
 extern  void        epsolarSetDefaultParity (const char newParity );
-extern  const int   epsolarGetDataBits( void );
+extern  int   epsolarGetDataBits( void );
 extern  void        epsolarSetDefaultDataBits( const int newBits );
-extern  const int   epsolarGetStopBits( void );
+extern  int   epsolarGetStopBits( void );
 extern  void        epsolarSetDefaultStopBits( const int newBits );
 extern  void        epsolarGetRealTimeData( epsolarRealTimeData_t *rtData );
 extern  char        *findController( const char *deviceNameBase, int maxDevNum, const int leaveOpen );
@@ -152,7 +152,7 @@ extern  char        *findController( const char *deviceNameBase, int maxDevNum, 
 #define     eps_getChargingStatus(B)                getChargingStatus(B)
 #define     eps_getChargingEquipmentStatusInputVoltageStatus(V)     getChargingEquipmentStatusInputVoltageStatus(V)
 
-#define     eps_getDACStatusBits()                  getChargingEquipmentStatusBits( epsolarModbusGetContext() )
+#define     epse_getDACStatusBits()                 getChargingEquipmentStatusBits( epsolarModbusGetContext() )
 
 
 

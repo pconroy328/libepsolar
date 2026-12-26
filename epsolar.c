@@ -10,11 +10,12 @@
 #include "libepsolar.h"
 
 
-static char         *version = "libepsolar v1.5 - strerror";
+static const char version[] = "libepsolar v1.6";
 
 
 //static  char    *defaultPortName = "/dev/ttyXRUSB0";
-static  char    *defaultPortName = "/dev/ttyACM1";
+static char portStorage[256] = "/dev/ttyACM1";
+static char *defaultPortName = portStorage;
 static  int     defaultBaudRate = 115200;
 static  char    defaultParity = 'N';
 static  int     defaultDataBits = 8;
@@ -23,14 +24,13 @@ static  int     defaultStopBits = 1;
 static  modbus_t    *ctx = NULL;
 
 
-static  const char  *getPVStatus( const uint16_t chargingEquipmentStatusBits );
 static  const char  *getControllerStatus( const uint16_t chargingEquipmentStatusBits );
 static  const char  *getLoadControlMode();
 
 
 
 // -----------------------------------------------------------------------------
-char    *epsolarGetVersion (void)
+const char *epsolarGetVersion (void)
 {
     return version;
 }
@@ -43,7 +43,10 @@ int epsolarModbusConnect (const char *portName, const int slaveNumber)
         //
     // Use the passed in port name, unless it's null.
     if (portName != NULL)
-        defaultPortName = (char *) portName;
+        epsolarSetDefaultPortName( portName );
+    if (defaultPortName == NULL)
+        return FALSE;
+    epsolarModbusDisconnect();
         
     //
     // Modbus - open the SCC port
@@ -52,7 +55,7 @@ int epsolarModbusConnect (const char *portName, const int slaveNumber)
             defaultDataBits, defaultParity, defaultStopBits );
 #ifdef FAKEOUT
     Logger_LogError( "USING FAKED OUT LIBRARY CALLS!" );
-    return TRUE;
+    return FALSE;
 #endif
     
     ctx = modbus_new_rtu( defaultPortName, defaultBaudRate, defaultParity, defaultDataBits, defaultStopBits );
@@ -62,17 +65,22 @@ int epsolarModbusConnect (const char *portName, const int slaveNumber)
     }
     
     Logger_LogInfo( "Setting slave ID to 0x%X\n", slaveNumber );
-    modbus_set_slave( ctx, slaveNumber );
+    if (modbus_set_slave( ctx, slaveNumber ) == -1) {
+        modbus_free( ctx );
+        ctx = NULL;
+        return FALSE;
+    }
 
     if (modbus_connect( ctx ) == -1) {
         Logger_LogFatal( "Connection failed: %s\n", modbus_strerror( errno ) );
         modbus_free( ctx );
+        ctx = NULL;
         return FALSE;
     }
     
     Logger_LogInfo( "Port to Solar Charge Controller is open.\n", defaultPortName );
 
-#ifdef RPI
+#if LIBMODBUS_VERSION_CHECK(3, 1, 0)
     
     uint32_t to_sec;
     uint32_t to_usec;
@@ -123,9 +131,9 @@ char    *findController (const char *deviceNameBase, int maxDevNum, const int le
         maxDevNum = 255;
 
     //
-    //  loop thru making device names, try to see if there's a WS2300 there
+    //  loop thru making device names, try to see if there's an EPSolar controller there
     int devNum = 0;
-    while (!done) {
+    while (!done && devNum <= maxDevNum) {
         //  make a string like "/dev/ttyACM0"
         snprintf( devBuffer, sizeof devBuffer, "%s%d", deviceNameBase, devNum );
 
@@ -148,7 +156,8 @@ char    *findController (const char *deviceNameBase, int maxDevNum, const int le
             
             if ( (seconds >= 0 && seconds < 60) &&
                  (minutes >= 0 && minutes < 60) &&
-                 (hours >= 0 && hours < 24)) {
+                 (hours >= 0 && hours < 24) &&
+                 (day >= 1 && day <= 31) && (month >= 1 && month <= 12)) {
                 Logger_LogInfo( "findController - found a controller on device [%s]\n", devBuffer );
                 found = TRUE;
                 done = TRUE;
@@ -160,10 +169,12 @@ char    *findController (const char *deviceNameBase, int maxDevNum, const int le
                     epsolarModbusDisconnect();
                 }
             } else {
-                Logger_LogInfo( "findController - set clock call on device [%s] failed\n", devBuffer );
-                devNum += 1;
+                Logger_LogInfo( "findController - clock read on device [%s] failed\n", devBuffer );
+                epsolarModbusDisconnect();
             }
-        }   // ConnectCall failed - keep going
+        }
+        if (!found)
+            devNum++;
         
         done = (found || (devNum > maxDevNum));
         if (!done)
@@ -176,10 +187,8 @@ char    *findController (const char *deviceNameBase, int maxDevNum, const int le
         Logger_LogWarning( "findController - could NOT find a controller on port with a base of [%s]\n", deviceNameBase );
         defaultPortName = NULL;
     }
-   
-    //
-    // strdup() does a malloc() - need to update docs to add the free() 
-    return strdup( defaultPortName );
+
+    return defaultPortName;
 }
 
 // -----------------------------------------------------------------------------
@@ -210,11 +219,16 @@ const   char    *epsolarGetDefaultPortName (void)
 // -----------------------------------------------------------------------------
 void    epsolarSetDefaultPortName (const char *newName)
 { 
-    defaultPortName = (char *) newName;
+    if (newName == NULL || strlen(newName) >= sizeof portStorage) {
+        defaultPortName = NULL;
+        return;
+    }
+    memmove(portStorage, newName, strlen(newName) + 1);
+    defaultPortName = portStorage;
 }
 
 // -----------------------------------------------------------------------------
-const   int epsolarGetDefaultBaudRate (void)
+int epsolarGetDefaultBaudRate (void)
 {
     return defaultBaudRate;
 }
@@ -226,7 +240,7 @@ void    epsolarSetDefaultBaudRate (const int newRate)
 }
 
 // -----------------------------------------------------------------------------
-const   char    epsolarGetDefaultParity (void)
+char    epsolarGetDefaultParity (void)
 { 
     return defaultParity;
 }
@@ -238,7 +252,7 @@ void    epsolarSetDefaultParity (const char newParity)
 }
 
 // -----------------------------------------------------------------------------
-const   int epsolarGetDataBits (void)
+int epsolarGetDataBits (void)
 {
     return defaultDataBits;
 }
@@ -250,7 +264,7 @@ void epsolarSetDefaultDataBits (const int newBits)
 }
 
 // -----------------------------------------------------------------------------
-const   int epsolarGetStopBits (void)
+int epsolarGetStopBits (void)
 {
     return defaultStopBits;
 }
@@ -300,7 +314,7 @@ void    epsolarGetRealTimeData (epsolarRealTimeData_t *rtData)
     rtData->loadPower = eps_getLoadPower();
     rtData->loadLevel = getDischargingStatusOutputPower( dischargingStatusBits );
     rtData->loadIsOn = (eps_isDischargeStatusRunning( dischargingStatusBits ) ? TRUE : FALSE );
-    rtData->loadControlMode = (char *) getLoadControlMode();
+    rtData->loadControlMode = getLoadControlMode();
     
     rtData->controllerTemp = eps_getDeviceTemperature();
     rtData->chargerStatusNormal = isChargingStatusNormal( chargingEquipmentStatusBits );
@@ -349,14 +363,13 @@ const char  *getControllerStatus (const uint16_t chargingEquipmentStatusBits)
      * D0: 1 Running, 0 Standby
      */
     Logger_LogDebug( "getControllerStatus - chargingStatusBits [%0X]\n", chargingEquipmentStatusBits );
-    switch (chargingEquipmentStatusBits & 0x3) {
-       case 0x0: return "Normal-Standby";
-       case 0x1: return "Normal-Running";
-       case 0x2: return "Fault-Standby";
-       case 0x3: return "Fault-Running";
-   }
- 
-    return "???";
+
+    switch (chargingEquipmentStatusBits & 0x03) {
+        case 0: return "Normal-Standby";
+        case 1: return "Normal-Running";
+        case 2: return "Fault-Standby";
+        default: return "Fault-Running";
+    }
 }
 
 

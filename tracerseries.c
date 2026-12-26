@@ -20,19 +20,19 @@
 #include <modbus/modbus.h>
 
 #include "tracerseries.h"
+#include "register_codec.h"
+#include <limits.h>
 
 //
 // Functions that drop down to the MODBUS level
 static int get_coil_value (modbus_t *ctx, const int coilNum, const char *description );
-static void set_coil_value (modbus_t *ctx, const int coilNum, const int value, const char *description );
+static int set_coil_value (modbus_t *ctx, const int coilNum, const int value, const char *description );
 static int int_read_input_register (modbus_t *ctx, const int registerAddress, const int numBytes, const char *description, const int badReadValue );
 static float float_read_input_register (modbus_t *ctx, const int registerAddress, const int numBytes, const char *description, const float badReadValue );
 static int int_read_register (modbus_t *ctx, const int registerAddress, const int numBytes, const char *description, const int badReadValue );
 static float float_read_register (modbus_t *ctx, const int registerAddress, const int numBytes, const char *description, const float badReadValue );
-static int int_read_coil (modbus_t *ctx, const int coilNum, const char *description );
-static void int_set_coil (modbus_t *ctx, const int coilNum, const int value, const char *description );
-static void float_write_registers (modbus_t *ctx, const int registerAddress, const float floatValue );
-static void int_write_registers (modbus_t *ctx, const int registerAddress, const int intValue );
+static int float_write_registers (modbus_t *ctx, const int registerAddress, const float floatValue );
+static int int_write_registers (modbus_t *ctx, const int registerAddress, const int intValue );
 
 //
 // I want my temperatures to default to Farhenheit
@@ -176,7 +176,7 @@ float getBatteryRealRatedVoltage (modbus_t *ctx)
 
 
 // -----------------------------------------------------------------------------
-char *getBatteryRatedVoltageCode (modbus_t *ctx)
+const char *getBatteryRatedVoltageCode (modbus_t *ctx)
 {    
     /*  0, auto recognize. 1-12V,
         2-24V ,3-36V, 4-48V, 5-60V, 6-110V,
@@ -227,7 +227,7 @@ uint16_t getBatteryStatusBits (modbus_t *ctx)
 }
 
 // -----------------------------------------------------------------------------
-char *getBatteryStatusVoltage (const uint16_t statusBits)
+const char *getBatteryStatusVoltage (const uint16_t statusBits)
 {
     // Bits 0..3
     switch (statusBits & 0b0000000000001111) {
@@ -246,7 +246,7 @@ char *getBatteryStatusVoltage (const uint16_t statusBits)
 }
 
 // -----------------------------------------------------------------------------
-char *getBatteryStatusTemperature (const uint16_t statusBits)
+const char *getBatteryStatusTemperature (const uint16_t statusBits)
 {
     // Bits 4..7
     //                      fedcba9876543210
@@ -262,7 +262,7 @@ char *getBatteryStatusTemperature (const uint16_t statusBits)
 }
 
 // -----------------------------------------------------------------------------
-char *getBatteryStatusInnerResistance(const uint16_t statusBits)
+const char *getBatteryStatusInnerResistance(const uint16_t statusBits)
 {
     // Bit 8
     //                      fedcba9876543210
@@ -270,7 +270,7 @@ char *getBatteryStatusInnerResistance(const uint16_t statusBits)
 }
 
 // -----------------------------------------------------------------------------
-char *getBatteryStatusIdentification (const uint16_t statusBits)
+const char *getBatteryStatusIdentification (const uint16_t statusBits)
 {
     //  Bit 15
     //                      fedcba9876543210
@@ -305,7 +305,7 @@ uint16_t getChargingEquipmentStatusBits (modbus_t *ctx)
 
 
 // -----------------------------------------------------------------------------
-char *getChargingEquipmentStatusInputVoltageStatus (const uint16_t statusBits)
+const char *getChargingEquipmentStatusInputVoltageStatus (const uint16_t statusBits)
 {
     // Bits 14..15
     //                      fedcba9876543210
@@ -387,7 +387,7 @@ int isPVInputShorted (const uint16_t statusBits)
 }
 
 // -----------------------------------------------------------------------------
-char *getChargingStatus (const uint16_t statusBits)
+const char *getChargingStatus (const uint16_t statusBits)
 { // Bits 2,3              fedcba9876543210
     switch ((statusBits & 0b0000000000001100) >> 2) {
         case 0x00: return "Not Charging";
@@ -450,7 +450,7 @@ uint16_t getDischargingEquipmentStatusBits  (modbus_t *ctx)
 
 
 // -----------------------------------------------------------------------------
-char *getDischargingStatusInputVoltageStatus(const uint16_t statusBits)
+const char *getDischargingStatusInputVoltageStatus(const uint16_t statusBits)
 {
     // Bits 14,15           fedcba9876543210
     switch ((statusBits & 0b1100000000000000) >> 14) {
@@ -468,7 +468,7 @@ char *getDischargingStatusInputVoltageStatus(const uint16_t statusBits)
 }
 
 // -----------------------------------------------------------------------------
-char *getDischargingStatusOutputPower(const uint16_t statusBits)
+const char *getDischargingStatusOutputPower(const uint16_t statusBits)
 {
     // Bits 12,13           fedcba9876543210
     switch ((statusBits & 0b0011000000000000) >> 12) {
@@ -590,7 +590,7 @@ float getConsumedEnergyYear (modbus_t *ctx)
 // -----------------------------------------------------------------------------
 float getConsumedEnergyTotal (modbus_t *ctx)
 {
-    return float_read_input_register( ctx, 0x330A, 2, "Total Consumed Energyr", -1.0 );
+    return float_read_input_register( ctx, 0x330A, 2, "Total Consumed Energy", -1.0 );
 }
 
 // -----------------------------------------------------------------------------
@@ -614,7 +614,7 @@ float getGeneratedEnergyYear (modbus_t *ctx)
 // -----------------------------------------------------------------------------
 float getGeneratedEnergyTotal (modbus_t *ctx)
 {
-    return float_read_input_register( ctx, 0x3312, 2, "Total Generated Energyr", -1.0 );
+    return float_read_input_register( ctx, 0x3312, 2, "Total Generated Energy", -1.0 );
 }
 
 // -----------------------------------------------------------------------------
@@ -654,7 +654,7 @@ int getEqualizeDuration (modbus_t *ctx)
 }
 
 // -----------------------------------------------------------------------------
-char *getBatteryType (modbus_t *ctx)
+const char *getBatteryType (modbus_t *ctx)
 {
     int bt = int_read_register( ctx, 0x9000, 1, "Battery Type", -1 );
     switch (bt) {
@@ -671,10 +671,12 @@ char *getBatteryType (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setBatteryType (modbus_t *ctx, int batteryTypeCode)
+int setBatteryType (modbus_t *ctx, int batteryTypeCode)
 {
     assert(batteryTypeCode >= 0x00 && batteryTypeCode <= 0x03 );
-    int_write_registers( ctx, 0x9000, batteryTypeCode );
+    if (int_write_registers( ctx, 0x9000, batteryTypeCode ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -684,10 +686,12 @@ int getBatteryCapacity (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setBatteryCapacity (modbus_t *ctx, int batteryCapacityAH)
+int setBatteryCapacity (modbus_t *ctx, int batteryCapacityAH)
 {
     assert(batteryCapacityAH >= 0x00 );
-    int_write_registers( ctx, 0x9001, batteryCapacityAH );
+    if (int_write_registers( ctx, 0x9001, batteryCapacityAH ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -698,10 +702,12 @@ float getTemperatureCompensationCoefficient (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setTemperatureCompensationCoefficient (modbus_t *ctx, int value)
+int setTemperatureCompensationCoefficient (modbus_t *ctx, int value)
 {
     assert( value >= 0x00 && value <= 0x09 );
-    int_write_registers( ctx, 0x9002, value );
+    if (int_write_registers( ctx, 0x9002, value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -711,10 +717,12 @@ float getHighVoltageDisconnect (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setHighVoltageDisconnect (modbus_t *ctx, double value)
+int setHighVoltageDisconnect (modbus_t *ctx, double value)
 {
     assert( value >= 9.0 && value <= 17.0 );
-    float_write_registers( ctx, 0x9003, (float) value );
+    if (float_write_registers( ctx, 0x9003, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -724,10 +732,12 @@ float getChargingLimitVoltage (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setChargingLimitVoltage (modbus_t *ctx, double value)
+int setChargingLimitVoltage (modbus_t *ctx, double value)
 {
     assert( value >= 9.0 && value <= 17.0 );
-    float_write_registers( ctx, 0x9004, (float) value );
+    if (float_write_registers( ctx, 0x9004, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -737,10 +747,12 @@ float getOverVoltageReconnect (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setOverVoltageReconnect (modbus_t *ctx, double value)
+int setOverVoltageReconnect (modbus_t *ctx, double value)
 {
     assert(value >= 9.0 && value <= 17.0 );
-    float_write_registers( ctx, 0x9005, (float) value );
+    if (float_write_registers( ctx, 0x9005, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -750,10 +762,12 @@ float getEqualizationVoltage (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setEqualizationVoltage (modbus_t *ctx, double value)
+int setEqualizationVoltage (modbus_t *ctx, double value)
 {
     assert(value >= 9.0 && value <= 17.0 );
-    float_write_registers( ctx, 0x9006, (float) value );
+    if (float_write_registers( ctx, 0x9006, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -763,10 +777,12 @@ float getBoostingVoltage (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setBoostingVoltage (modbus_t *ctx, double value)
+int setBoostingVoltage (modbus_t *ctx, double value)
 {
     assert(value >= 9.0 && value <= 17.0 );
-    float_write_registers( ctx, 0x9007, (float) value );
+    if (float_write_registers( ctx, 0x9007, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -776,10 +792,12 @@ float getFloatingVoltage (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setFloatingVoltage (modbus_t *ctx, double value)
+int setFloatingVoltage (modbus_t *ctx, double value)
 {
     assert(value >= 9.0 && value <= 17.0 );
-    float_write_registers( ctx, 0x9008, (float) value );
+    if (float_write_registers( ctx, 0x9008, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -789,10 +807,12 @@ float getBoostReconnectVoltage (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setBoostReconnectVoltage (modbus_t *ctx, double value)
+int setBoostReconnectVoltage (modbus_t *ctx, double value)
 {
     assert(value >= 9.0 && value <= 17.0 );
-    float_write_registers( ctx, 0x9009, (float) value );
+    if (float_write_registers( ctx, 0x9009, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -801,10 +821,12 @@ float getLowVoltageReconnectVoltage (modbus_t *ctx)
     return float_read_register( ctx, 0x900A, 1, "Low Voltage Reconnect Voltage", -1.0 );
 }
 
-void setLowVoltageReconnectVoltage (modbus_t *ctx, double value)
+int setLowVoltageReconnectVoltage (modbus_t *ctx, double value)
 {
     assert(value >= 9.0 && value <= 17.0 );
-    float_write_registers( ctx, 0x900A, (float) value );
+    if (float_write_registers( ctx, 0x900A, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -814,10 +836,12 @@ float getUnderVoltageWarningRecoverVoltage (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setUnderVoltageWarningRecoverVoltage (modbus_t *ctx, double value)
+int setUnderVoltageWarningRecoverVoltage (modbus_t *ctx, double value)
 {
     assert(value >= 9.0 && value <= 17.0 );
-    float_write_registers( ctx, 0x900B, (float) value );
+    if (float_write_registers( ctx, 0x900B, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -827,9 +851,11 @@ float getUnderVoltageWarningVoltage (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setUnderVoltageWarningVoltage (modbus_t *ctx, double value)
+int setUnderVoltageWarningVoltage (modbus_t *ctx, double value)
 {
-    float_write_registers( ctx, 0x900C, (float) value );
+    if (float_write_registers( ctx, 0x900C, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -839,9 +865,11 @@ float getLowVoltageDisconnectVoltage (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setLowVoltageDisconnectVoltage (modbus_t *ctx, double value)
+int setLowVoltageDisconnectVoltage (modbus_t *ctx, double value)
 {
-    float_write_registers( ctx, 0x900D, (float) value );
+    if (float_write_registers( ctx, 0x900D, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // ------------------------------------------------------------------------------
@@ -851,9 +879,11 @@ float getDischargingLimitVoltage (modbus_t *ctx)
 }
 
 // ------------------------------------------------------------------------------
-void setDischargingLimitVoltage (modbus_t *ctx, double value)
+int setDischargingLimitVoltage (modbus_t *ctx, double value)
 {
-    float_write_registers( ctx, 0x900E, (float) value );
+    if (float_write_registers( ctx, 0x900E, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -881,13 +911,16 @@ void getRealtimeClock (modbus_t *ctx, int *seconds, int *minutes, int *hour, int
 
     //
     //  Modbus Function 0x03
-    if ( modbus_read_registers( ctx, registerAddress, numBytes, buffer) == -1) {
-        Logger_LogError("getRealtimeClock() - Read of 3 at 0x9013 failed: %s\n", modbus_strerror(errno) );
-    }
+    int status = modbus_read_registers( ctx, registerAddress, numBytes, buffer);
     pthread_mutex_unlock( &aMutex );
+    if (status != numBytes) {
+        Logger_LogError("getRealtimeClock() - Read of 3 at 0x9013 failed: %s\n", modbus_strerror(errno) );
+        *seconds = *minutes = *hour = *day = *month = *year = -1;
+        return;
+    }
 
     //
-    // Failed read sets these all to zero - which is ok
+    // Decode the successfully read clock registers.
     *seconds = (buffer[ 0 ] & 0x00FF );
     *minutes = ((buffer[ 0 ] & 0xFF00) >> 8 );
     *hour = (buffer[ 1 ] & 0x00FF );
@@ -902,12 +935,15 @@ char *getRealtimeClockStr (modbus_t *ctx, char *buffer, const int buffSize)
     int seconds, minutes, hour, day, month, year;
 
     getRealtimeClock( ctx, &seconds, &minutes, &hour, &day, &month, &year );
-    snprintf(buffer, buffSize, "%02d/%02d/%02d %02d:%02d:%02d", month, day, year, hour, minutes, seconds );
+    if (seconds < 0)
+        snprintf(buffer, buffSize, "Unavailable");
+    else
+        snprintf(buffer, buffSize, "%02d/%02d/%02d %02d:%02d:%02d", month, day, year, hour, minutes, seconds );
     return buffer;
 }
 
 // -----------------------------------------------------------------------------
-void setRealtimeClock (modbus_t *ctx, const int seconds, const int minutes, const int hour, const int day, const int month, const int year)
+int setRealtimeClock (modbus_t *ctx, const int seconds, const int minutes, const int hour, const int day, const int month, const int year)
 {
     assert(seconds >= 0 && seconds <= 59 );
     assert(minutes >= 0 && minutes <= 59 );
@@ -940,13 +976,17 @@ void setRealtimeClock (modbus_t *ctx, const int seconds, const int minutes, cons
 
     int registerAddress = 0x9013;
     int numBytes = 0x03;
-    if ( modbus_write_registers( ctx, registerAddress, numBytes, buffer) == -1) {
+    pthread_mutex_lock( &aMutex );
+    int status = modbus_write_registers( ctx, registerAddress, numBytes, buffer);
+    pthread_mutex_unlock( &aMutex );
+    if (status == -1) {
         Logger_LogError("setRealTimeClock() - write failed: %s\n", modbus_strerror(errno) );
     }
+    return status == -1 ? -1 : 0;
 }
 
 // -----------------------------------------------------------------------------
-void setRealtimeClockToNow (modbus_t *ctx)
+int setRealtimeClockToNow (modbus_t *ctx)
 {
     struct tm *timeInfo;
     time_t now;
@@ -960,14 +1000,18 @@ void setRealtimeClockToNow (modbus_t *ctx)
     int month = timeInfo->tm_mon + 1;
     int year = timeInfo->tm_year % 100;
 
-    setRealtimeClock( ctx, seconds, minutes, hour, day, month, year );
+    if (setRealtimeClock( ctx, seconds, minutes, hour, day, month, year ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setBatteryTemperatureWarningUpperLimit (modbus_t *ctx, float value)
+int setBatteryTemperatureWarningUpperLimit (modbus_t *ctx, float value)
 {
     value = F2C(value );
-    float_write_registers( ctx, 0x9017, value );
+    if (float_write_registers( ctx, 0x9017, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -977,10 +1021,12 @@ float getBatteryTemperatureWarningUpperLimit (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setBatteryTemperatureWarningLowerLimit (modbus_t *ctx, float value)
+int setBatteryTemperatureWarningLowerLimit (modbus_t *ctx, float value)
 {
     value = F2C(value );
-    float_write_registers( ctx, 0x9018, value );
+    if (float_write_registers( ctx, 0x9018, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -990,10 +1036,12 @@ float getBatteryTemperatureWarningLowerLimit (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setControllerInnerTemperatureUpperLimit (modbus_t *ctx, double value)
+int setControllerInnerTemperatureUpperLimit (modbus_t *ctx, double value)
 {
     value = F2C(value );
-    float_write_registers( ctx, 0x9019, (float) value );
+    if (float_write_registers( ctx, 0x9019, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -1003,10 +1051,12 @@ float getControllerInnerTemperatureUpperLimit (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setControllerInnerTemperatureUpperLimitRecover (modbus_t *ctx, double value)
+int setControllerInnerTemperatureUpperLimitRecover (modbus_t *ctx, double value)
 {
     value = F2C(value );
-    float_write_registers( ctx, 0x901A, (float) value );
+    if (float_write_registers( ctx, 0x901A, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -1016,9 +1066,11 @@ float getControllerInnerTemperatureUpperLimitRecover (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setDayTimeThresholdVoltage (modbus_t *ctx, double value)
+int setDayTimeThresholdVoltage (modbus_t *ctx, double value)
 {
-    float_write_registers( ctx, 0x901E, (float) value );
+    if (float_write_registers( ctx, 0x901E, (float) value ) != 0)
+        return -1;
+    return 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -1028,9 +1080,11 @@ float getDayTimeThresholdVoltage (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setLightSignalStartupDelayTime (modbus_t *ctx, const int value)
+int setLightSignalStartupDelayTime (modbus_t *ctx, const int value)
 {
-    int_write_registers( ctx, 0x901F, value );
+    if (int_write_registers( ctx, 0x901F, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -1040,9 +1094,11 @@ int getLightSignalStartupDelayTime (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setNightTimeThresholdVoltage (modbus_t *ctx, float value)
+int setNightTimeThresholdVoltage (modbus_t *ctx, float value)
 {
-    float_write_registers( ctx, 0x9020, value );
+    if (float_write_registers( ctx, 0x9020, value ) != 0)
+        return -1;
+    return 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -1052,9 +1108,11 @@ float getNightTimeThresholdVoltage (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setLightSignalCloseDelayTime (modbus_t *ctx, const int value)
+int setLightSignalCloseDelayTime (modbus_t *ctx, const int value)
 {
-    int_write_registers( ctx, 0x9021, value );
+    if (int_write_registers( ctx, 0x9021, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -1064,10 +1122,12 @@ int getLightSignalCloseDelayTime (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setLoadControllingMode (modbus_t *ctx, const int value)
+int setLoadControllingMode (modbus_t *ctx, const int value)
 {
     assert( value >= 0x00 && value <= 0x03 );
-    int_write_registers( ctx, 0x903D, value );
+    if (int_write_registers( ctx, 0x903D, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
@@ -1077,77 +1137,101 @@ int getLoadControllingMode (modbus_t *ctx)
 }
 
 //------------------------------------------------------------------------------
-void setWorkingTimeLength1 (modbus_t *ctx, const int hour, const int minute)
+int setWorkingTimeLength1 (modbus_t *ctx, const int hour, const int minute)
 {
     assert( hour >= 0 && hour <= 23 );
     assert( minute >= 0 && minute <= 59 );
-    int_write_registers( ctx, 0x903E, ((hour << 8) | minute) );
+    if (int_write_registers( ctx, 0x903E, ((hour << 8) | minute) ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setWorkingTimeLength2 (modbus_t *ctx, const int hour, const int minute)
+int setWorkingTimeLength2 (modbus_t *ctx, const int hour, const int minute)
 {
     assert( hour >= 0 && hour <= 23 );
     assert( minute >= 0 && minute <= 59 );
-    int_write_registers( ctx, 0x903F, ((hour << 8) | minute) );
+    if (int_write_registers( ctx, 0x903F, ((hour << 8) | minute) ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setTurnOnTiming1 (modbus_t *ctx, const int hour, const int minute, const int second)
-{
-    assert( hour >= 0 && hour <= 23 );
-    assert( minute >= 0 && minute <= 59 );
-    assert( second >= 0 && second <= 59 );
-    int_write_registers( ctx, 0x9042, second );
-    int_write_registers( ctx, 0x9043, minute );
-    int_write_registers( ctx, 0x9044, hour );
-}
-
-//------------------------------------------------------------------------------
-void setTurnOffTiming1 (modbus_t *ctx, const int hour, const int minute, const int second)
+int setTurnOnTiming1 (modbus_t *ctx, const int hour, const int minute, const int second)
 {
     assert( hour >= 0 && hour <= 23 );
     assert( minute >= 0 && minute <= 59 );
     assert( second >= 0 && second <= 59 );
-    int_write_registers( ctx, 0x9045, second );
-    int_write_registers( ctx, 0x9046, minute );
-    int_write_registers( ctx, 0x9047, hour );
+    if (int_write_registers( ctx, 0x9042, second ) != 0)
+        return -1;
+    if (int_write_registers( ctx, 0x9043, minute ) != 0)
+        return -1;
+    if (int_write_registers( ctx, 0x9044, hour ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setTurnOnTiming2 (modbus_t *ctx, const int hour, const int minute, const int second)
+int setTurnOffTiming1 (modbus_t *ctx, const int hour, const int minute, const int second)
 {
     assert( hour >= 0 && hour <= 23 );
     assert( minute >= 0 && minute <= 59 );
     assert( second >= 0 && second <= 59 );
-    int_write_registers( ctx, 0x9048, second );
-    int_write_registers( ctx, 0x9049, minute );
-    int_write_registers( ctx, 0x904A, hour );
+    if (int_write_registers( ctx, 0x9045, second ) != 0)
+        return -1;
+    if (int_write_registers( ctx, 0x9046, minute ) != 0)
+        return -1;
+    if (int_write_registers( ctx, 0x9047, hour ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setTurnOffTiming2 (modbus_t *ctx, const int hour, const int minute, const int second)
+int setTurnOnTiming2 (modbus_t *ctx, const int hour, const int minute, const int second)
 {
     assert( hour >= 0 && hour <= 23 );
     assert( minute >= 0 && minute <= 59 );
     assert( second >= 0 && second <= 59 );
-    int_write_registers( ctx, 0x904B, second );
-    int_write_registers( ctx, 0x904C, minute );
-    int_write_registers( ctx, 0x904D, hour );
+    if (int_write_registers( ctx, 0x9048, second ) != 0)
+        return -1;
+    if (int_write_registers( ctx, 0x9049, minute ) != 0)
+        return -1;
+    if (int_write_registers( ctx, 0x904A, hour ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setBacklightTime (modbus_t *ctx, const int seconds)
-{
-    int_write_registers( ctx, 0x9063, seconds );
-}
-
-//------------------------------------------------------------------------------
-void setLengthOfNight (modbus_t *ctx, const int hour, const int minute)
+int setTurnOffTiming2 (modbus_t *ctx, const int hour, const int minute, const int second)
 {
     assert( hour >= 0 && hour <= 23 );
     assert( minute >= 0 && minute <= 59 );
-    int_write_registers( ctx, 0x9065, ((hour << 8) | minute) );
+    assert( second >= 0 && second <= 59 );
+    if (int_write_registers( ctx, 0x904B, second ) != 0)
+        return -1;
+    if (int_write_registers( ctx, 0x904C, minute ) != 0)
+        return -1;
+    if (int_write_registers( ctx, 0x904D, hour ) != 0)
+        return -1;
+    return 0;
+}
+
+//------------------------------------------------------------------------------
+int setBacklightTime (modbus_t *ctx, const int seconds)
+{
+    if (int_write_registers( ctx, 0x9063, seconds ) != 0)
+        return -1;
+    return 0;
+}
+
+//------------------------------------------------------------------------------
+int setLengthOfNight (modbus_t *ctx, const int hour, const int minute)
+{
+    assert( hour >= 0 && hour <= 23 );
+    assert( minute >= 0 && minute <= 59 );
+    if (int_write_registers( ctx, 0x9065, ((hour << 8) | minute) ) != 0)
+        return -1;
+    return 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -1236,63 +1320,79 @@ void getWorkingTimeLength2 (modbus_t *ctx, int *hour, int *minute)
 }
 
 //------------------------------------------------------------------------------
-void setDeviceConfigureOfMainPowerSupply (modbus_t *ctx, const int value)
+int setDeviceConfigureOfMainPowerSupply (modbus_t *ctx, const int value)
 {
     assert( value >= 0x01 && value <= 0x02 );
-    int_write_registers( ctx, 0x9066, value );
+    if (int_write_registers( ctx, 0x9066, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setBatteryRatedVoltageCode (modbus_t *ctx, const int value)
+int setBatteryRatedVoltageCode (modbus_t *ctx, const int value)
 {
     assert( value >= 0x00 && value <= 0x09 );
-    int_write_registers( ctx, 0x9067, value );
+    if (int_write_registers( ctx, 0x9067, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setDefaultLoadOnOffInManualMode (modbus_t *ctx, const int value)
+int setDefaultLoadOnOffInManualMode (modbus_t *ctx, const int value)
 {
     assert( value >= 0x00 && value <= 0x01 );
-    int_write_registers( ctx, 0x906A, value );
+    if (int_write_registers( ctx, 0x906A, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setEqualizeDuration (modbus_t *ctx, const int value)
+int setEqualizeDuration (modbus_t *ctx, const int value)
 {
     assert( value >= 0 && value <= 180 );
-    int_write_registers( ctx, 0x906B, value );
+    if (int_write_registers( ctx, 0x906B, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setBoostDuration (modbus_t *ctx, const int value)
+int setBoostDuration (modbus_t *ctx, const int value)
 {
     assert( value >= 10 && value <= 180 );
-    int_write_registers( ctx, 0x906C, value );
+    if (int_write_registers( ctx, 0x906C, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setDischargingPercentage (modbus_t *ctx, float value)
+int setDischargingPercentage (modbus_t *ctx, float value)
 {
     assert( value >= 20.0 && value <= 100.0 );
-    float_write_registers( ctx, 0x906D, value );
+    if (float_write_registers( ctx, 0x906D, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setChargingPercentage (modbus_t *ctx, double value)
+int setChargingPercentage (modbus_t *ctx, double value)
 {
     assert( value >= 0.0 && value <= 100.0 );
-    float_write_registers( ctx, 0x906E, (double) value );
+    if (float_write_registers( ctx, 0x906E, (double) value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setManagementModesOfBatteryChargingAndDischarging (modbus_t *ctx, const int value)
+int setManagementModesOfBatteryChargingAndDischarging (modbus_t *ctx, const int value)
 {
     assert( value >= 0 && value <= 1 );
-    int_write_registers( ctx, 0x9070, value );
+    if (int_write_registers( ctx, 0x9070, value ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-char *getManagementModesOfBatteryChargingAndDischarging (modbus_t *ctx)
+const char *getManagementModesOfBatteryChargingAndDischarging (modbus_t *ctx)
 {
     int value = int_read_register( ctx, 0x9070, 1, "Charging Mode", -1 );
     if (value == 0)
@@ -1311,10 +1411,12 @@ int getChargingDeviceStatus (modbus_t *ctx)
 }
 
 // -----------------------------------------------------------------------------
-void setChargingDeviceStatus (modbus_t *ctx, const int value)
+int setChargingDeviceStatus (modbus_t *ctx, const int value)
 {
     int coilNum = 0;
-    set_coil_value( ctx, coilNum, value, "Charging Device Status (Coil 0)" );
+    if (set_coil_value( ctx, coilNum, value, "Charging Device Status (Coil 0)" ) != 0)
+        return -1;
+    return 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -1325,10 +1427,12 @@ int getOutputControlMode (modbus_t *ctx)
 }
 
 // -----------------------------------------------------------------------------
-void setOutputControlMode (modbus_t *ctx, const int value)
+int setOutputControlMode (modbus_t *ctx, const int value)
 {
     int coilNum = 1;
-    set_coil_value( ctx, coilNum, value, "Output Control Mode (Coil 1)" );
+    if (set_coil_value( ctx, coilNum, value, "Output Control Mode (Coil 1)" ) != 0)
+        return -1;
+    return 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -1339,10 +1443,12 @@ int getManualLoadControlMode (modbus_t *ctx)
 }
 
 // -----------------------------------------------------------------------------
-void setManualLoadControlMode (modbus_t *ctx, const int value)
+int setManualLoadControlMode (modbus_t *ctx, const int value)
 {
     int coilNum = 2;
-    set_coil_value( ctx, coilNum, value, "Manual Load Control Mode (Coil 2)" );
+    if (set_coil_value( ctx, coilNum, value, "Manual Load Control Mode (Coil 2)" ) != 0)
+        return -1;
+    return 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -1353,10 +1459,12 @@ int getDefaultLoadControlMode (modbus_t *ctx)
 }
 
 // -----------------------------------------------------------------------------
-void setDefaultLoadControlMode (modbus_t *ctx, const int value)
+int setDefaultLoadControlMode (modbus_t *ctx, const int value)
 {
     int coilNum = 3;
-    set_coil_value( ctx, coilNum, value, "Default Load Control Mode (Coil 3)" );
+    if (set_coil_value( ctx, coilNum, value, "Default Load Control Mode (Coil 3)" ) != 0)
+        return -1;
+    return 0;
 }
 
 // -----------------------------------------------------------------------------
@@ -1367,73 +1475,91 @@ int getEnableLoadTestMode (modbus_t *ctx)
 }
 
 // -----------------------------------------------------------------------------
-void setEnableLoadTestMode (modbus_t *ctx, const int value)
+int setEnableLoadTestMode (modbus_t *ctx, const int value)
 {
     int coilNum = 5;
-    set_coil_value( ctx, coilNum, value, "Enable Load Test Mode (Coil 5)" );
+    if (set_coil_value( ctx, coilNum, value, "Enable Load Test Mode (Coil 5)" ) != 0)
+        return -1;
+    return 0;
 }
 
 // -----------------------------------------------------------------------------
-void forceLoadOnOff (modbus_t *ctx, const int value)
+int forceLoadOnOff (modbus_t *ctx, const int value)
 {
     assert( value == 0 || value == 1 );
 
     //int     coilNum = 6;
     // set_coil_value( ctx, coilNum, value, "Force Load (Coil 6)" );
     int oldMode = getLoadControllingMode(ctx );
-    setLoadControllingMode( ctx, 0 );
-    setManualLoadControlMode( ctx, value );
-    setLoadControllingMode( ctx, oldMode );
+    if (oldMode < 0 || oldMode > 3)
+        return -1;
+    if (setLoadControllingMode( ctx, 0 ) != 0)
+        return -1;
+    int status = setManualLoadControlMode( ctx, value );
+    int restored = setLoadControllingMode( ctx, oldMode );
+    return status || restored ? -1 : 0;
 }
 
 // -----------------------------------------------------------------------------
-void restoreSystemDefaults (modbus_t *ctx)
+int restoreSystemDefaults (modbus_t *ctx)
 {
     int coilNum = 0x13;
-    set_coil_value( ctx, coilNum, 1, "Restore System Defaults (Coil 0x13)" );
+    if (set_coil_value( ctx, coilNum, 1, "Restore System Defaults (Coil 0x13)" ) != 0)
+        return -1;
+    return 0;
 }
 
 // -----------------------------------------------------------------------------
-void clearEnergyGeneratingStatistics (modbus_t *ctx)
+int clearEnergyGeneratingStatistics (modbus_t *ctx)
 {
     int coilNum = 0x14;
-    set_coil_value( ctx, coilNum, 1, "Clear Energy Gen Stats Load (Coil 0x14)" );
+    if (set_coil_value( ctx, coilNum, 1, "Clear Energy Gen Stats Load (Coil 0x14)" ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setChargingDeviceOn (modbus_t *ctx)
+int setChargingDeviceOn (modbus_t *ctx)
 {
     int coilNum = 0x00;
-    set_coil_value( ctx, coilNum, 1, "Control Charging Device - Set On (Coil 0x00)" );
+    if (set_coil_value( ctx, coilNum, 1, "Control Charging Device - Set On (Coil 0x00)" ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setChargingDeviceOff (modbus_t *ctx)
+int setChargingDeviceOff (modbus_t *ctx)
 {
     int coilNum = 0x00;
-    set_coil_value( ctx, coilNum, 0, "Control Charging Device - Set Off (Coil 0x00)" );
+    if (set_coil_value( ctx, coilNum, 0, "Control Charging Device - Set Off (Coil 0x00)" ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setLoadDeviceOn (modbus_t *ctx)
+int setLoadDeviceOn (modbus_t *ctx)
 {
     //
     //  LoadControllingMode has to be zero. Mode 1, 2 or 3 then this doesn't work      
     // The turn it on
-    set_coil_value( ctx, 0x02, 1, "Setting Load Control to On (Coil 0x02)" );
+    if (set_coil_value( ctx, 0x02, 1, "Setting Load Control to On (Coil 0x02)" ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
-void setLoadDeviceOff (modbus_t *ctx)
+int setLoadDeviceOff (modbus_t *ctx)
 {
     // LoadControllingMode has to be zero. Mode 1, 2 or 3 then this doesn't work
     // The turn it off
-    set_coil_value( ctx, 0x02, 0, "Setting Load Control to Off (Coil 0x02)" );
+    if (set_coil_value( ctx, 0x02, 0, "Setting Load Control to Off (Coil 0x02)" ) != 0)
+        return -1;
+    return 0;
 }
 
 //------------------------------------------------------------------------------
 static
-char *chargingModeToString(uint16_t mode)
+const char *chargingModeToString(uint16_t mode)
 {
     switch (mode) {
         case 0x00: return "Connect/Disconnect";
@@ -1446,23 +1572,27 @@ char *chargingModeToString(uint16_t mode)
     }
 }
 // -----------------------------------------------------------------------------
-void forceLoadOn (modbus_t *ctx)
+int forceLoadOn (modbus_t *ctx)
 {
-    set_coil_value( ctx, 5, 1, "EnableLoadTestMode - Set On (Coil 0x05)" );
-    forceLoadOnOff( ctx, 1 );
-    set_coil_value( ctx, 5, 0, "EnableLoadTestMode - Set Off (Coil 0x05)" );
+    if (set_coil_value( ctx, 5, 1, "EnableLoadTestMode - Set On (Coil 0x05)" ) != 0)
+        return -1;
+    int status = forceLoadOnOff( ctx, 1 );
+    int restored = set_coil_value( ctx, 5, 0, "EnableLoadTestMode - Set Off (Coil 0x05)" );
+    return status || restored ? -1 : 0;
 }
 
 // -----------------------------------------------------------------------------
-void forceLoadOff (modbus_t *ctx)
+int forceLoadOff (modbus_t *ctx)
 {
-    set_coil_value( ctx, 5, 1, "EnableLoadTestMode - Set On (Coil 0x05)" );
-    forceLoadOnOff( ctx, 0 );
-    set_coil_value( ctx, 5, 0, "EnableLoadTestMode - Set Off (Coil 0x05)" );
+    if (set_coil_value( ctx, 5, 1, "EnableLoadTestMode - Set On (Coil 0x05)" ) != 0)
+        return -1;
+    int status = forceLoadOnOff( ctx, 0 );
+    int restored = set_coil_value( ctx, 5, 0, "EnableLoadTestMode - Set Off (Coil 0x05)" );
+    return status || restored ? -1 : 0;
 }
 
 // -----------------------------------------------------------------------------
-void    setLoadOnOffTimers (modbus_t *ctx, 
+int    setLoadOnOffTimers (modbus_t *ctx,
                             const int offHour, const int offMin, const int offSec,
                             const int onHour, const int onMin, const int onSec )
 {
@@ -1474,22 +1604,29 @@ void    setLoadOnOffTimers (modbus_t *ctx,
                 onHour, onMin, onSec, offHour, offMin, offSec );
 
     Logger_LogDebug( "First - set load control to manual\n" );
-    setLoadControllingMode( ctx, 0 );
+    if (setLoadControllingMode( ctx, 0 ) != 0)
+        return -1;
     
     Logger_LogDebug( "Second - set load control ON\n" );
-    forceLoadOn( ctx );
+    if (forceLoadOn( ctx ) != 0)
+        return -1;
 
     Logger_LogDebug( "Third - set load turn on time\n" );   
-    setTurnOnTiming1( ctx, onHour, onMin, onSec );
+    if (setTurnOnTiming1( ctx, onHour, onMin, onSec ) != 0)
+        return -1;
     
     Logger_LogDebug( "Fourth - set load turn off time\n" );   
-    setTurnOffTiming1( ctx, offHour, offMin, offSec );
+    if (setTurnOffTiming1( ctx, offHour, offMin, offSec ) != 0)
+        return -1;
     
     Logger_LogDebug( "Finally - set load control to timed and force it on again\n" );
-    setLoadControllingMode( ctx, 3 );
-    forceLoadOn( ctx );
+    if (setLoadControllingMode( ctx, 3 ) != 0)
+        return -1;
+    if (forceLoadOn( ctx ) != 0)
+        return -1;
     
     Logger_LogInfo( "LoadOnOff Helper complete!" );
+    return 0;
 }
 
 // *****************************************************************************
@@ -1536,7 +1673,7 @@ int get_coil_value (modbus_t *ctx, const int coilNum, const char *description)
 
 // -----------------------------------------------------------------------------
 static
-void set_coil_value (modbus_t *ctx, const int coilNum, const int value, const char *description)
+int set_coil_value (modbus_t *ctx, const int coilNum, const int value, const char *description)
 {
     assert( ctx != NULL );
     assert((value == TRUE) || (value == FALSE) );
@@ -1545,61 +1682,61 @@ void set_coil_value (modbus_t *ctx, const int coilNum, const int value, const ch
     //
     // Modbus function 0x05
     pthread_mutex_lock( &aMutex );
-    if (modbus_write_bit( ctx, coilNum, value ) == -1) {
-        Logger_LogError("write_bit on coil %d failed: %s\n", coilNum, modbus_strerror(errno) );
+    int status = modbus_write_bit( ctx, coilNum, value );
+    if (status == -1) {
+        Logger_LogError("%s - write_bit on coil %d failed: %s\n", description, coilNum, modbus_strerror(errno) );
     }
     pthread_mutex_unlock( &aMutex );
+    return status == -1 ? -1 : 0;
 }
 
 // -----------------------------------------------------------------------------
 static
-void float_write_registers (modbus_t *ctx, const int registerAddress, const float floatValue)
+int float_write_registers (modbus_t *ctx, const int registerAddress, const float floatValue)
 {
     uint16_t buffer[ 2 ];
 
     assert( ctx != NULL );
     memset(buffer, '\0', sizeof buffer );
 
-    if (floatValue >= 0.0)
-        buffer[ 0 ] = (uint16_t) (floatValue * 100.0 );
-    else {
-        //
-        // Shenanigans for negative numbers
-        float temp = floatValue * 100.0; // -40 becomes -4000
-        temp *= -1.0; // -4000 becomes 4000 (0x0F9F)
-        uint16_t bits = (uint16_t) temp; // 0xF9F
-        bits = (bits ^ 0xFFFF ); // exclusive OR 0x0F9F -> 0xF060
-        buffer[ 0 ] = bits; // and that's what we write back
-
-        Logger_LogDebug("float_write_regsiters - negative number coming in [%f]\n", floatValue );
-        Logger_LogDebug("      - temp [%f]    bits [%X] [%d]   buf[0] [%X]\n", temp, bits, bits, buffer[0] );
+    if (eps_encode_scaled(floatValue, eps_signed_register(registerAddress), &buffer[0]) != 0) {
+        errno = ERANGE;
+        return -1;
     }
 
     //
     //  This is Modbus Function 0x10
     //
     pthread_mutex_lock( &aMutex );
-    if (modbus_write_registers( ctx, registerAddress, 0x01, buffer ) == -1) {
+    int status = modbus_write_registers( ctx, registerAddress, 0x01, buffer );
+    if (status == -1) {
         Logger_LogError("float_write_registers() - write of value %0.2f to register %X failed: %s\n", floatValue, registerAddress, modbus_strerror(errno) );
     }
     pthread_mutex_unlock( &aMutex );
+    return status == -1 ? -1 : 0;
 }
 
 // -----------------------------------------------------------------------------
 static
-void int_write_registers (modbus_t *ctx, const int registerAddress, const int intValue)
+int int_write_registers (modbus_t *ctx, const int registerAddress, const int intValue)
 {
     uint16_t buffer[ 2 ];
     
     assert( ctx != NULL );
     memset(buffer, '\0', sizeof buffer );
+    if (intValue < 0 || intValue > UINT16_MAX) {
+        errno = ERANGE;
+        return -1;
+    }
     buffer[ 0 ] = (uint16_t) intValue;
 
     pthread_mutex_lock( &aMutex );
-    if (modbus_write_registers( ctx, registerAddress, 0x01, buffer ) == -1) {
+    int status = modbus_write_registers( ctx, registerAddress, 0x01, buffer );
+    if (status == -1) {
         Logger_LogError("int_write_registers() - write of value %d to register %X failed: %s\n", intValue, registerAddress, modbus_strerror(errno) );
     }
     pthread_mutex_unlock( &aMutex );
+    return status == -1 ? -1 : 0;
 }
 
 // ----------------------------------------------------------------------------
@@ -1629,11 +1766,10 @@ float float_read_input_register (modbus_t *ctx,
         Logger_LogError("%s - Read of %d bytes at address %X failed: %s\n", description, numBytes, registerAddress, modbus_strerror(errno) );
     } else {
         if (numBytes == 2) {
-            long temp = buffer[ 0x01 ] << 16;
-            temp |= buffer[ 0x00 ];
+            uint32_t temp = eps_join_registers(buffer[0], buffer[1]);
             returnValue = (float) temp / 100.0;
         } else {
-            returnValue = buffer[ 0x00 ] / 100.0;
+            returnValue = eps_decode_scaled(buffer[0], eps_signed_register(registerAddress));
         }
     }
 
@@ -1670,9 +1806,8 @@ int int_read_input_register (modbus_t *ctx,
 
     } else {
         if (numBytes == 2) {
-            long temp = buffer[ 0x01 ] << 16;
-            temp |= buffer[ 0x00 ];
-            returnValue = (int) temp;
+            uint32_t temp = eps_join_registers(buffer[0], buffer[1]);
+            returnValue = temp <= INT_MAX ? (int) temp : badReadValue;
         } else {
             returnValue = ((int) buffer[ 0x00 ] );
         }
@@ -1711,20 +1846,10 @@ float float_read_register (modbus_t *ctx,
     } else {
 
         if (numBytes == 2) {
-            long temp = buffer[ 0x01 ] << 16;
-            temp |= buffer[ 0x00 ];
+            uint32_t temp = eps_join_registers(buffer[0], buffer[1]);
             returnValue = (float) temp / 100.0;
         } else {
-            //
-            // Add experimental Negative Value handling - from looking at GitHub
-            //  Sources
-            long temp = buffer[ 0x00 ];
-            if (temp > 0x7FFF) {
-                //Logger_LogDebug( "Floating point value @buffer[0x00] > 0x7FFF: [%x] [%ld]\n", buffer[ 0x00 ], temp );
-                temp = (0xFFFF - temp) * -1.0;
-                //Logger_LogDebug( " temp is now calculated to be: %ld\n", temp );
-            }
-            returnValue = (temp / 100.0 );
+            returnValue = eps_decode_scaled(buffer[0], eps_signed_register(registerAddress));
         }
     }
 
@@ -1761,9 +1886,8 @@ int int_read_register (modbus_t *ctx,
     } else {
 
         if (numBytes == 2) {
-            long temp = buffer[ 0x01 ] << 16;
-            temp |= buffer[ 0x00 ];
-            returnValue = (int) temp;
+            uint32_t temp = eps_join_registers(buffer[0], buffer[1]);
+            returnValue = temp <= INT_MAX ? (int) temp : badReadValue;
         } else {
             returnValue = ((int) buffer[ 0x00 ] );
         }
