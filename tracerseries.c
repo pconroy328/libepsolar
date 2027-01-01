@@ -1766,8 +1766,8 @@ float float_read_input_register (modbus_t *ctx,
         Logger_LogError("%s - Read of %d bytes at address %X failed: %s\n", description, numBytes, registerAddress, modbus_strerror(errno) );
     } else {
         if (numBytes == 2) {
-            uint32_t temp = eps_join_registers(buffer[0], buffer[1]);
-            returnValue = (float) temp / 100.0;
+            returnValue = eps_decode_scaled32(buffer[0], buffer[1],
+                                            eps_signed_register32(registerAddress));
         } else {
             returnValue = eps_decode_scaled(buffer[0], eps_signed_register(registerAddress));
         }

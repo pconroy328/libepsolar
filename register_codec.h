@@ -34,4 +34,21 @@ static inline int eps_encode_scaled(float value, int is_signed, uint16_t *raw)
     *raw = (uint16_t)count;
     return 0;
 }
+
+static inline int eps_signed_register32(int address)
+{
+    return address == 0x331B;
+}
+
+static inline float eps_decode_scaled32(uint16_t low, uint16_t high,
+                                       int is_signed)
+{
+    uint32_t raw = eps_join_registers(low, high);
+    int64_t value = raw;
+
+    if (is_signed && raw > INT32_MAX)
+        value -= INT64_C(4294967296);
+
+    return (float)(value / 100.0);
+}
 #endif
