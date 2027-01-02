@@ -1,5 +1,15 @@
 /*
+ * Library of routines to communicate with the EPSolar EPEVER
+ * LS-B,VS-B,Tracer-B,Tracer-A,iTracer,eTracer Series 
+ * of Solar Charge Controllers
+ * 
+ * Information pulled from vendor specifications:
+ *  V2.5 LS-B,VS-,Tracer-B,Tracer-A,iTracer,eTracer Series Controller 
+ *  Communication Instruction
+ * 
+ * 02Jan2027    pmc     V2.0 :: bug fixes suggested by ChatGPT
  */
+
 #include <stdio.h>
 #include <errno.h>
 #include <string.h>
@@ -10,12 +20,12 @@
 #include "libepsolar.h"
 
 
-static const char version[] = "libepsolar v1.6";
+static const char version[] = "libepsolar v2.0";
 
 
 //static  char    *defaultPortName = "/dev/ttyXRUSB0";
-static char portStorage[256] = "/dev/ttyACM1";
-static char *defaultPortName = portStorage;
+static  char    portStorage[256] = "/dev/ttyACM1";
+static  char    *defaultPortName = portStorage;
 static  int     defaultBaudRate = 115200;
 static  char    defaultParity = 'N';
 static  int     defaultDataBits = 8;

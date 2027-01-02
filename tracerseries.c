@@ -9,6 +9,7 @@
  * 
  * 29Aug2019    patrick conroy      patrick@conroy-family.net
  * 30Nov2023    pmc     flipping logic in "isChargingStatusNormal"
+ * 02Jan2027    pmc     bug fixes suggested by ChatGPT
  * 
  */
 #include <assert.h>
@@ -160,7 +161,7 @@ float getDeviceTemperature (modbus_t *ctx)
 // -----------------------------------------------------------------------------
 int getBatteryStateOfCharge (modbus_t *ctx)
 {    
-    return (int) (float_read_input_register( ctx, 0x311A, 1, "Battery SoC", -1.0) * 100.0 );
+    return int_read_input_register( ctx, 0x311A, 1, "Battery SoC", -1.0 );
 }
 
 // -----------------------------------------------------------------------------
@@ -705,7 +706,7 @@ float getTemperatureCompensationCoefficient (modbus_t *ctx)
 int setTemperatureCompensationCoefficient (modbus_t *ctx, int value)
 {
     assert( value >= 0x00 && value <= 0x09 );
-    if (int_write_registers( ctx, 0x9002, value ) != 0)
+    if (float_write_registers(ctx, 0x9002, (float)value) != 0)
         return -1;
     return 0;
 }
@@ -889,12 +890,12 @@ int setDischargingLimitVoltage (modbus_t *ctx, double value)
 //------------------------------------------------------------------------------
 float getDischargingPercentage (modbus_t *ctx)
 {
-    return (float_read_register( ctx, 0x906D, 1, "Discharging Percentage", -1.0) * 100.0 );
+    return float_read_register( ctx, 0x906D, 1, "Discharging Percentage", -1.0 );
 }
 
 float getChargingPercentage (modbus_t *ctx)
 {
-    return (float_read_register( ctx, 0x906E, 1, "Charging Percentage", -1.0) * 100.0 );
+    return float_read_register( ctx, 0x906E, 1, "Charging Percentage", -1.0 );
 }
 
 // -----------------------------------------------------------------------------
@@ -1068,7 +1069,7 @@ float getControllerInnerTemperatureUpperLimitRecover (modbus_t *ctx)
 //------------------------------------------------------------------------------
 int setDayTimeThresholdVoltage (modbus_t *ctx, double value)
 {
-    if (float_write_registers( ctx, 0x901E, (float) value ) != 0)
+    if (float_write_registers( ctx, 0x9020, (float) value ) != 0)
         return -1;
     return 0;
 }
@@ -1076,7 +1077,7 @@ int setDayTimeThresholdVoltage (modbus_t *ctx, double value)
 // -----------------------------------------------------------------------------
 float getDayTimeThresholdVoltage (modbus_t *ctx)
 {
-    return float_read_register( ctx, 0x901E, 1, "Daytime Threshold Voltage", -1.0 );
+    return float_read_register( ctx, 0x9020, 1, "Daytime Threshold Voltage", -1.0 );
 }
 
 //------------------------------------------------------------------------------
@@ -1096,7 +1097,7 @@ int getLightSignalStartupDelayTime (modbus_t *ctx)
 //------------------------------------------------------------------------------
 int setNightTimeThresholdVoltage (modbus_t *ctx, float value)
 {
-    if (float_write_registers( ctx, 0x9020, value ) != 0)
+    if (float_write_registers( ctx, 0x901E, value ) != 0)
         return -1;
     return 0;
 }
@@ -1104,7 +1105,7 @@ int setNightTimeThresholdVoltage (modbus_t *ctx, float value)
 // -----------------------------------------------------------------------------
 float getNightTimeThresholdVoltage (modbus_t *ctx)
 {
-    return float_read_register( ctx, 0x9020, 1, "Nighttime Threshold Voltage", -1.0 );
+    return float_read_register( ctx, 0x901E, 1, "Nighttime Threshold Voltage", -1.0 );
 }
 
 //------------------------------------------------------------------------------
@@ -1240,7 +1241,7 @@ void getLengthOfNight (modbus_t *ctx, int *hour, int *minute)
     int value = 0xFFFF;
     value = int_read_register( ctx, 0x9065, 1, "Length of Night", 0xFFFF );
 
-    *minute = (value & 0x0F);
+    *minute = (value & 0xFF);
     *hour = (value >> 8);
     // Logger_LogDebug( "Length of night returned [%d][%x]  Hour = %d, Min = %d\n", value, value, *hour, *minute );
 }
@@ -1302,7 +1303,7 @@ void getWorkingTimeLength1 (modbus_t *ctx, int *hour, int *minute)
     *minute = 21;
     int value = int_read_register( ctx, 0x903E, 1, "Working Time 1 Length", 0xFFFF );
 
-    *minute = (value & 0x0F);
+    *minute = (value & 0xFF);
     *hour = (value >> 8);
     //Logger_LogDebug( "Working Time 1 Length returned [%d][%x]  Hour = %d, Min = %d\n", value, value, *hour, *minute );
 }
@@ -1314,7 +1315,7 @@ void getWorkingTimeLength2 (modbus_t *ctx, int *hour, int *minute)
     *minute = 23;
     int value = int_read_register( ctx, 0x903F, 1, "Working Time 1 Length", 0xFFFF );
 
-    *minute = (value & 0x0F);
+    *minute = (value & 0xFF);
     *hour = (value >> 8);
     //Logger_LogDebug( "Working Time 2 Length returned [%d][%x]  Hour = %d, Min = %d\n", value, value, *hour, *minute );
 }
